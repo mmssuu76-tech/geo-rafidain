@@ -360,7 +360,7 @@
     container.innerHTML = deliverables.length
       ? deliverables.map(file => `<article class="deliverable-card">
           <div><span>✓</span><div><small>${safe(file.version_label)}</small><strong>${safe(file.original_name)}</strong><p>${safe(file.delivery_note || 'ملف تسليم مرتبط بالمشروع.')}</p></div></div>
-          <footer><time datetime="${safe(file.created_at)}">${dateTimeLabel(file.created_at)}</time><span>${fileSize(file.size_bytes)}</span><button class="deliverable-open" type="button" data-path="${safe(file.object_path)}">فتح الملف</button></footer>
+          <footer><time datetime="${safe(file.created_at)}">${dateTimeLabel(file.created_at)}</time><span>${fileSize(file.size_bytes)}</span><button class="deliverable-open" type="button" data-path="${safe(file.object_path)}" data-filename="${safe(file.original_name)}">تنزيل الملف</button></footer>
         </article>`).join('')
       : '<p class="workspace-empty">لا توجد ملفات تسليم بعد. ستظهر هنا الإصدارات النهائية أو المسودات التي يشاركها فريق جيو الرافدين.</p>';
   };
@@ -614,7 +614,7 @@
 
     const files = item.request_files?.length
       ? `<div class="file-list">${item.request_files.map(file => `
-          <button class="file-open" type="button" data-path="${safe(file.object_path)}">
+          <button class="file-open" type="button" data-path="${safe(file.object_path)}" data-filename="${safe(file.original_name)}">
             <strong>${safe(file.original_name)}</strong><span>${fileSize(file.size_bytes)}</span>
           </button>`).join('')}</div>`
       : '<strong>لا توجد ملفات</strong>';
@@ -739,28 +739,25 @@
       return;
     }
 
-    const deliverableButton = event.target.closest('.deliverable-open');
-    if (deliverableButton) {
-      deliverableButton.disabled = true;
-      try {
-        const url = await backend.createDeliverableLink(deliverableButton.dataset.path);
-        window.open(url, '_blank', 'noopener,noreferrer');
-      } catch {
-        showNotice('تعذر فتح ملف التسليم أو انتهت صلاحية الجلسة.', 'error');
-      } finally {
-        deliverableButton.disabled = false;
-      }
-      return;
-    }
-
-    const button = event.target.closest('.file-open');
+    const button = event.target.closest('.file-open, .deliverable-open');
     if (!button) return;
     button.disabled = true;
     try {
-      const url = await backend.createFileLink(button.dataset.path);
-      window.open(url, '_blank', 'noopener,noreferrer');
+      const bucket = button.matches('.deliverable-open') ? 'request-deliverables' : 'request-files';
+      const file = await backend.downloadRequestFile(bucket, button.dataset.path);
+      const url = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = button.dataset.filename || 'download';
+      document.body.append(link);
+      try {
+        link.click();
+      } finally {
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
     } catch {
-      showPanelError('تعذر فتح الملف أو انتهت صلاحية الجلسة.');
+      showNotice('تعذر تنزيل الملف. تحقّق من الاتصال وصلاحية الجلسة ثم أعد المحاولة.', 'error');
     } finally {
       button.disabled = false;
     }

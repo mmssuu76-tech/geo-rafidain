@@ -1,4 +1,4 @@
-const GEO_RAFIDAIN_CACHE = 'geo-rafidain-static-v27';
+const GEO_RAFIDAIN_CACHE = 'geo-rafidain-static-v28';
 
 
 const APP_SHELL = [

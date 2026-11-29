@@ -76,6 +76,12 @@
       "sha256": "9596d88b9961e5a404f9c8b931abc0a2ef5ce873a5486b5107342eb70bb44b7c"
     }
   ],
-  "pending": [],
+  "pending": [
+    {
+      "name": "require_session_for_request_downloads",
+      "review_path": "ops/pending/require-session-for-request-downloads.sql",
+      "applied_to_production": false
+    }
+  ],
   "note": "Evidence only; not a complete production schema baseline; do not replay."
 }

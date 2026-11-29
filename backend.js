@@ -437,22 +437,16 @@
     }
   };
 
-  const createFileLink = async objectPath => {
+  const downloadRequestFile = async (bucket, objectPath) => {
+    if (bucket !== 'request-files' && bucket !== 'request-deliverables') {
+      throw new Error('INVALID_REQUEST_BUCKET');
+    }
     await requireUser();
-    const { data, error } = await client.storage
-      .from('request-files')
-      .createSignedUrl(objectPath, 60);
+    const { data, error } = await client.storage.from(bucket).download(objectPath, {
+      cacheNonce: crypto.randomUUID()
+    }, { cache: 'no-store' });
     if (error) throw error;
-    return data.signedUrl;
-  };
-
-  const createDeliverableLink = async objectPath => {
-    await requireUser();
-    const { data, error } = await client.storage
-      .from('request-deliverables')
-      .createSignedUrl(objectPath, 60);
-    if (error) throw error;
-    return data.signedUrl;
+    return data;
   };
 
   const listPublishedResources = async () => {
@@ -678,8 +672,7 @@
     markNotificationsRead,
     uploadRequestDeliverable,
     deleteRequest,
-    createFileLink,
-    createDeliverableLink,
+    downloadRequestFile,
     listResearchProjects,
     createResearchProject,
     updateResearchProject,

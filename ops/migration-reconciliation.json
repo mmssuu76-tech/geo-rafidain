@@ -1,6 +1,6 @@
 {
   "source": "Supabase read-only list_migrations + schema_migrations SELECT",
-  "reviewed_on": "2026-11-22",
+  "reviewed_on": "2026-12-01",
   "production_project_ref": "nrvewrdwmonlzamsvdjm",
   "applied": [
     {
@@ -74,14 +74,17 @@
       "statement_count": 1,
       "snapshot_path": "ops/applied-migrations/20261122140914_resumable_admin_delete.sql",
       "sha256": "9596d88b9961e5a404f9c8b931abc0a2ef5ce873a5486b5107342eb70bb44b7c"
-    }
-  ],
-  "pending": [
+    },
     {
+      "version": "20261130224256",
       "name": "require_session_for_request_downloads",
-      "review_path": "ops/pending/require-session-for-request-downloads.sql",
-      "applied_to_production": false
+      "applied_to_production": true,
+      "current_status": "applied",
+      "statement_count": 1,
+      "snapshot_path": "ops/applied-migrations/20261130224256_require_session_for_request_downloads.sql",
+      "sha256": "56a15185ce91097b0a77bd795592befbb7b78b34af7f4bffbe62318ab0b02e69"
     }
   ],
+  "pending": [],
   "note": "Evidence only; not a complete production schema baseline; do not replay."
 }

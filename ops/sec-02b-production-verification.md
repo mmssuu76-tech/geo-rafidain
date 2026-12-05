@@ -1,8 +1,8 @@
 # SEC-02B — production deployment and reconciliation evidence
 
-Review date: 2026-12-06 (Baghdad). Status: deployed; database-level verification
-and migration-history reconciliation completed; authenticated browser smoke test
-and reconciliation PR CI/merge remain outstanding.
+Review date: 2026-12-06 (Baghdad). Status: CLOSED — VERIFIED — PRODUCTION.
+Engineering closure approved by the platform owner following independent
+verification of the browser smoke test and reconciliation merge.
 
 ## Test evidence
 
@@ -33,11 +33,10 @@ and reconciliation PR CI/merge remain outstanding.
   `fff7b1cba7f2145b0993494bb92638c8`. Restoring the old definition reintroduces
   the verified race. Any rollback requires fresh review, explicit authorization
   and a recorded forward migration; never replay this evidence archive.
-- Remaining: authenticated browser send/receive smoke test using approved test
-  data; representative load/performance assessment; rate quota behavior when
-  messages are deleted (separate design issue). Production concurrency was not
-  deliberately exercised. Existing SECURITY DEFINER and leaked-password warnings
-  remain for independent review.
+- Follow-up, outside the closed race-fix scope: representative load/performance
+  assessment and rate quota behavior when messages are deleted. Production
+  concurrency was not deliberately exercised. Existing SECURITY DEFINER and
+  leaked-password warnings remain for independent review.
 
 ## Historical reconciliation
 
@@ -53,3 +52,22 @@ redacted SEC-02B public record, with the complete SEC-02B statement kept as
 restricted evidence. The manifest records both digests separately. This is not
 a full production schema backup.
 No migration was replayed and no database mutation was made for reconciliation.
+
+## Final closure — browser and reconciliation evidence
+
+- PR #25 merge-candidate run 47572329180, job 145837755289: 40 JS/SQL and
+  10 Python tests passed; zero failures or skips. Squash-merged as
+  `822b6178bddedeb0ad559a6e21539eb4c531ccff` on 2026-12-05 21:43:13 UTC.
+- Owner-confirmed authenticated browser smoke test: admin-to-client delivery
+  and client-to-admin delivery, including notifications in both directions.
+- Independent read-only verification at 2026-12-05 22:08:36 UTC (2026-12-06
+  01:08:36 Baghdad) matched three test messages (two admin, one client) to
+  three notifications on a single request. The client sender was the request
+  owner; all sender roles matched their profiles. The corrective client message
+  matched the screenshot evidence. No identifiers or message bodies are archived.
+- The deployed function body digest remained unchanged from the approved fix;
+  the sender/time index was valid and ready, and 12 migration records remained.
+- No database mutation or migration replay was performed during final verification.
+  Browser receipt was owner-observed; database checks independently verified
+  persistence, sender roles, ownership and notification linkage, not browser telemetry.
+- Closure is limited to SEC-02B, not overall platform launch readiness.

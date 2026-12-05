@@ -1,0 +1,97 @@
+-- PUBLIC REDACTED EVIDENCE ONLY — DO NOT REPLAY.
+-- Production migration: 20261205212442_sec_02b_atomic_message_rate_limit.
+-- Exact canonical production statement SHA-256:
+-- 8eed77abe75e698a82a06c49a1c7cd8c89b127992550c90050330aad6c0caa40
+-- The complete statement, including deployment-specific data and metadata guards,
+-- is retained as restricted evidence, not in this public repository.
+-- Only the reviewed DDL from PR #24 is reproduced below, as inert comments.
+-- This is not the executed migration statement and is not a deployment source.
+--
+-- create index if not exists request_messages_sender_created_idx
+--   on public.request_messages (sender_id, created_at);
+--
+-- create or replace function public.send_request_message(
+--   p_request_id uuid,
+--   p_body text
+-- )
+-- returns public.request_messages
+-- language plpgsql
+-- security definer
+-- set search_path = ''
+-- as $$
+-- declare
+--   current_user_id uuid := (select auth.uid());
+--   clean_body text := btrim(coalesce(p_body, ''));
+--   request_owner uuid;
+--   actor_role text;
+--   created_message public.request_messages;
+--   quota_time timestamptz;
+-- begin
+--   if current_user_id is null then
+--     raise exception 'AUTH_REQUIRED' using errcode = '42501';
+--   end if;
+--   if char_length(clean_body) < 2 or char_length(clean_body) > 3000 then
+--     raise exception 'INVALID_MESSAGE_BODY' using errcode = '22023';
+--   end if;
+--
+--   select request.user_id into request_owner
+--   from public.service_requests request
+--   where request.id = p_request_id;
+--
+--   if request_owner is null then
+--     raise exception 'REQUEST_NOT_FOUND' using errcode = 'P0002';
+--   end if;
+--
+--   select account.role into actor_role
+--   from public.profiles account
+--   where account.id = current_user_id;
+--
+--   if actor_role = 'admin' then
+--     if not coalesce((select private.admin_mfa_ok()), false) then
+--       raise exception 'ADMIN_MFA_REQUIRED' using errcode = '42501';
+--     end if;
+--   elsif request_owner = current_user_id then
+--     actor_role := 'client';
+--   else
+--     raise exception 'REQUEST_ACCESS_DENIED' using errcode = '42501';
+--   end if;
+--
+--   -- SEC-02B: serialize the quota check and insert per authenticated sender.
+--   -- A fresh statement snapshot is required after waiting for a prior commit.
+--   if pg_catalog.current_setting('transaction_isolation') not in ('read committed', 'read uncommitted') then
+--     raise exception 'MESSAGE_REQUIRES_READ_COMMITTED' using errcode = '25000';
+--   end if;
+--   perform pg_catalog.pg_advisory_xact_lock(
+--     pg_catalog.hashtextextended('geo-rafidain:message-rate:' || current_user_id::text, 0)
+--   );
+--   quota_time := pg_catalog.clock_timestamp();
+--
+--   if (
+--     select count(*)
+--     from public.request_messages message
+--     where message.sender_id = current_user_id
+--       and message.created_at > quota_time - interval '10 minutes'
+--   ) >= 20 then
+--     raise exception 'MESSAGE_RATE_LIMIT' using errcode = 'P0001';
+--   end if;
+--
+--   insert into public.request_messages (request_id, sender_id, sender_role, body, created_at)
+--   values (p_request_id, current_user_id, actor_role, clean_body, quota_time)
+--   returning * into created_message;
+--
+--   if actor_role = 'admin' then
+--     insert into public.user_notifications
+--       (user_id, request_id, notification_type, title, body)
+--     values
+--       (request_owner, p_request_id, 'message', 'رسالة جديدة من جيو الرافدين', left(clean_body, 500));
+--   else
+--     insert into public.user_notifications
+--       (user_id, request_id, notification_type, title, body)
+--     select account.id, p_request_id, 'message', 'رسالة جديدة من العميل', left(clean_body, 500)
+--     from public.profiles account
+--     where account.role = 'admin';
+--   end if;
+--
+--   return created_message;
+-- end;
+-- $$;

@@ -10,6 +10,11 @@ test('archived applied migrations are distinct from pending SQL and unchanged', 
   const manifest = JSON.parse(await readFile(file('ops/migration-reconciliation.json'), 'utf8'));
   assert.equal(manifest.production_project_ref, 'nrvewrdwmonlzamsvdjm');
   assert.ok(manifest.applied.some(x => x.name === 'phv1_attachment_path_hardening'));
+  assert.equal(manifest.applied.length, manifest.reviewed_history_count);
+  assert.ok(manifest.applied.some(x => x.version === '20261128150242'));
+  const redacted = manifest.applied.filter(x => x.archive_mode === 'redacted_public_evidence');
+  assert.equal(redacted.length, 1);
+  assert.equal(redacted[0].version, '20261205212442');
   const names = new Set();
   for (const item of manifest.applied) {
     assert.equal(item.applied_to_production, true);
@@ -19,7 +24,19 @@ test('archived applied migrations are distinct from pending SQL and unchanged', 
     names.add(item.version);
     const text = await readFile(file(item.snapshot_path), 'utf8');
     // Windows may check out SQL text with CRLF; validate canonical LF content without altering archived files.
-    assert.equal(createHash('sha256').update(text.replace(/\r\n/g, '\n'), 'utf8').digest('hex'), item.sha256);
+    const normalized = text.replace(/\r\n/g, '\n');
+    assert.equal(createHash('sha256').update(normalized, 'utf8').digest('hex'), item.sha256);
+    if (item.archive_mode === 'redacted_public_evidence') {
+      assert.equal(item.production_sha256, '8eed77abe75e698a82a06c49a1c7cd8c89b127992550c90050330aad6c0caa40');
+      assert.notEqual(item.sha256, item.production_sha256);
+      assert.match(normalized, /PUBLIC REDACTED EVIDENCE ONLY/);
+      assert.ok(normalized.split('\n').every(line => !line || line.startsWith('--')));
+      assert.ok(normalized.includes(item.production_sha256));
+      assert.doesNotMatch(normalized, /expected_data|\$baseline\$|"hash"\s*:|"count"\s*:/);
+    } else {
+      assert.equal(item.archive_mode, undefined);
+      assert.equal(item.production_sha256, undefined);
+    }
   }
   const pending = manifest.pending.map(x => x.review_path);
   assert.equal(new Set(pending).size, pending.length);

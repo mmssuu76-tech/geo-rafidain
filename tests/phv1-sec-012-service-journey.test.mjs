@@ -86,6 +86,248 @@ async function newRequest(db, userId) {
     [userId]))[0].id;
 }
 
+// SEC-02: exercise the RPC privilege boundary and resource publication lifecycle.
+// Reuse the disposable in-memory fixture. No network, credentials or production data.
+test('SEC-02: eight RPC grants, admin MFA gates and resource publication isolation', { timeout: 45000 }, async () => {
+  const db = await fixture();
+  try {
+    const ra = await newRequest(db, clientA);
+    const resource = {
+      slug: 'sec-02-synthetic-resource', title_ar: 'Synthetic resource AR',
+      title_en: 'Synthetic resource EN', category: 'vector', provider: 'Fixture',
+      description_ar: 'Synthetic resource for isolated authorization tests.',
+      coverage: 'Test area', temporal_coverage: 'Test period', spatial_resolution: '1 km',
+      license_name: 'Test license', license_url: 'https://example.test/license',
+      access_url: 'https://example.test/data', metadata_url: 'https://example.test/metadata',
+      citation_text: 'Synthetic fixture citation', is_published: false,
+    };
+    const missingId = '00000000-0000-4000-8000-000000000099';
+    const adminCalls = [
+      ['admin_delete_request_step', 'select public.admin_delete_request_step($1::uuid)', [ra]],
+      ['admin_register_request_deliverable', "select public.admin_register_request_deliverable($1,$2,'result.zip',512,'application/zip','v1',null)", [ra, `${clientA}/${ra}/result.zip`]],
+      ['admin_send_service_quote', "select public.admin_send_service_quote($1,50000,current_date + 14,'Synthetic geospatial analysis',null)", [ra]],
+      ['admin_upsert_geo_resource', 'select public.admin_upsert_geo_resource($1::jsonb)', [JSON.stringify(resource)]],
+      ['admin_set_geo_resource_published', 'select public.admin_set_geo_resource_published($1::uuid,true)', [missingId]],
+    ];
+    const calls = [...adminCalls,
+      ['mark_notifications_read', 'select public.mark_notifications_read(null::uuid)', []],
+      ['respond_to_service_quote', "select public.respond_to_service_quote($1,'accepted',null)", [ra]],
+      ['send_request_message', "select public.send_request_message($1,'Synthetic authorization test')", [ra]],
+    ];
+    const names = calls.map(([name]) => name).sort();
+    await db.exec('reset role');
+    const grants = await all(db, `
+      select p.proname as name, p.prosecdef as definer,
+        has_function_privilege('anon',p.oid,'EXECUTE') as anon_execute,
+        has_function_privilege('authenticated',p.oid,'EXECUTE') as authenticated_execute
+      from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname='public' and p.proname=any($1::text[]) order by p.proname`, [names]);
+    assert.deepEqual(grants.map(r => r.name), names, 'exactly one function per watched name');
+    for (const r of grants) {
+      assert.equal(r.definer, true, `${r.name}: expected reviewed definer contract`);
+      assert.equal(r.anon_execute, false, `${r.name}: anonymous execute`);
+      assert.equal(r.authenticated_execute, true, `${r.name}: authenticated execute`);
+    }
+    const deny = async (entries, label) => {
+      for (const [name, sql, params] of entries) {
+        await assert.rejects(db.query(sql, params), hasCode('42501'), `${label}: ${name}`);
+      }
+    };
+    await db.exec("set test.uid=''; set test.aal=''; set role anon");
+    await deny(calls, 'anon');
+    for (const [uid, aal, label] of [
+      [clientA, 'aal1', 'client AAL1'],
+      [clientA, 'aal2', 'client AAL2 claim'],
+      [administrator, 'aal1', 'admin AAL1'],
+    ]) {
+      await identity(db, uid, aal);
+      await deny(adminCalls, label);
+    }
+    // A verified factor alone must not elevate a client's role.
+    await db.exec('reset role');
+    await db.query("insert into auth.mfa_factors values ($1,'verified')", [clientA]);
+    await identity(db, clientA, 'aal2');
+    await deny(adminCalls, 'verified client AAL2');
+    await db.exec('reset role');
+    await db.query('delete from auth.mfa_factors where user_id=$1', [administrator]);
+    await identity(db, administrator, 'aal2');
+    await deny(adminCalls, 'admin AAL2 without verified factor');
+    await db.exec('reset role');
+    await db.query("insert into auth.mfa_factors values ($1,'verified')", [administrator]);
+    // Exercise successful resource creation, publishing and unpublishing with valid MFA.
+    await identity(db, administrator, 'aal2');
+    const saved = (await all(db, 'select (public.admin_upsert_geo_resource($1::jsonb)).id as id', [JSON.stringify(resource)]))[0];
+    assert.ok(saved.id);
+    const visible = () => all(db, 'select id,is_published from public.geo_resources where id=$1', [saved.id]);
+    const publish = (value) => db.query('select public.admin_set_geo_resource_published($1::uuid,$2::boolean)', [saved.id, value]);
+    assert.deepEqual(await visible(), [{ id: saved.id, is_published: false }]);
+    await identity(db, clientB);
+    assert.deepEqual(await visible(), []);
+    await assert.rejects(publish(true), hasCode('42501'));
+    await db.exec("reset role; set test.uid=''; set test.aal=''; set role anon");
+    assert.deepEqual(await visible(), []);
+    await identity(db, administrator, 'aal2');
+    await publish(true);
+    await db.exec("reset role; set test.uid=''; set test.aal=''; set role anon");
+    assert.deepEqual(await visible(), [{ id: saved.id, is_published: true }]);
+    await identity(db, administrator, 'aal2');
+    await publish(false);
+    await identity(db, clientB);
+    assert.deepEqual(await visible(), []);
+    await db.exec("reset role; set test.uid=''; set test.aal=''; set role anon");
+    assert.deepEqual(await visible(), []);
+  } finally {
+    await db.close();
+  }
+});
+
+// BUG-DB-001: keep timestamp tracking correct for both trigger consumers.
+test('BUG-DB-001: resource edits and request completion timestamps remain correct', { timeout: 45000 }, async () => {
+  const db = await fixture();
+  try {
+    const requestId = await newRequest(db, clientA);
+    await identity(db, administrator, 'aal2');
+    const requestState = async () => (await all(db,
+      'select status, completed_at::text as completed_at from public.service_requests where id=$1', [requestId]))[0];
+    assert.deepEqual(await requestState(), { status: 'new', completed_at: null });
+    const setStatus = async status => (await all(db, `
+      update public.service_requests set status=$2 where id=$1
+      returning status, completed_at::text as completed_at,
+        updated_at=now() as touched, completed_at=now() as completed_now`, [requestId, status]))[0];
+    const first = await setStatus('completed');
+    assert.equal(first.status, 'completed');
+    assert.equal(first.touched, true);
+    assert.equal(first.completed_now, true);
+    assert.ok(first.completed_at);
+    // Distinct transactions make timestamp preservation observable.
+    await new Promise(resolve => setTimeout(resolve, 30));
+    const edited = (await all(db, `
+      update public.service_requests set admin_message='Synthetic completed request edit' where id=$1
+      returning completed_at::text as completed_at, updated_at=now() as touched,
+        updated_at>completed_at as later_touch`, [requestId]))[0];
+    assert.equal(edited.completed_at, first.completed_at);
+    assert.equal(edited.touched, true);
+    assert.equal(edited.later_touch, true);
+    const reopened = await setStatus('reviewing');
+    assert.equal(reopened.status, 'reviewing');
+    assert.equal(reopened.completed_at, null);
+    assert.equal(reopened.touched, true);
+    const second = await setStatus('completed');
+    assert.equal(second.completed_now, true);
+    assert.equal(second.touched, true);
+    assert.notEqual(second.completed_at, first.completed_at);
+    assert.equal((await all(db, `select completed_at>$2::timestamptz as later
+      from public.service_requests where id=$1`, [requestId, first.completed_at]))[0].later, true);
+
+    const resource = {
+      slug: 'bug-db-001-synthetic-resource', title_ar: 'Synthetic resource AR',
+      title_en: 'Synthetic resource EN', category: 'vector', provider: 'Fixture',
+      description_ar: 'Synthetic resource for timestamp regression tests.',
+      coverage: 'Test area', temporal_coverage: 'Test period', spatial_resolution: '1 km',
+      license_name: 'Test license', license_url: 'https://example.test/license',
+      access_url: 'https://example.test/data', metadata_url: 'https://example.test/metadata',
+      citation_text: 'Synthetic fixture citation', is_published: false,
+    };
+    const created = (await all(db, `select id,updated_at::text as stamp
+      from public.admin_upsert_geo_resource($1::jsonb)`, [JSON.stringify(resource)]))[0];
+    assert.ok(created.id);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    const updated = (await all(db, `select id,title_en,updated_at=now() as touched,
+      updated_at>$2::timestamptz as later_touch
+      from public.admin_upsert_geo_resource($1::jsonb)`,
+      [JSON.stringify({ ...resource, id: created.id, title_en: 'Synthetic resource updated' }), created.stamp]))[0];
+    assert.deepEqual(updated, { id: created.id, title_en: 'Synthetic resource updated', touched: true, later_touch: true });
+    const published = (await all(db, `select id,is_published,updated_at=now() as touched
+      from public.admin_set_geo_resource_published($1::uuid,true)`, [created.id]))[0];
+    assert.deepEqual(published, { id: created.id, is_published: true, touched: true });
+    const unpublished = (await all(db, `select id,is_published,updated_at=now() as touched
+      from public.admin_set_geo_resource_published($1::uuid,false)`, [created.id]))[0];
+    assert.deepEqual(unpublished, { id: created.id, is_published: false, touched: true });
+    await identity(db, clientB);
+    assert.deepEqual(await all(db, 'select id from public.geo_resources where id=$1', [created.id]), []);
+  } finally {
+    await db.close();
+  }
+});
+
+// Exercise the actual pending migration against the pre-fix function in memory.
+test('BUG-DB-001: pending migration repairs an existing database without changing grants or trigger links', { timeout: 45000 }, async () => {
+  const db = await fixture();
+  try {
+    // Reproduce the production definition observed before the fix. Do not connect to production.
+    await db.exec(`
+      create or replace function public.touch_updated_at()
+      returns trigger language plpgsql set search_path = '' as $$
+      begin
+        new.updated_at := now();
+        if new.status = 'completed' and old.status is distinct from 'completed' then
+          new.completed_at := now();
+        elsif new.status <> 'completed' then
+          new.completed_at := null;
+        end if;
+        return new;
+      end;
+      $$;
+    `);
+    const resource = {
+      slug: 'bug-db-001-migration-fixture', title_ar: 'Synthetic resource AR',
+      title_en: 'Synthetic resource EN', category: 'vector', provider: 'Fixture',
+      description_ar: 'Synthetic resource created before applying the migration.',
+      coverage: 'Test area', temporal_coverage: 'Test period', spatial_resolution: '1 km',
+      license_name: 'Test license', license_url: 'https://example.test/license',
+      access_url: 'https://example.test/data', metadata_url: 'https://example.test/metadata',
+      citation_text: 'Synthetic fixture citation', is_published: false,
+    };
+    const requestId = await newRequest(db, clientA);
+    await identity(db, administrator, 'aal2');
+    const created = (await all(db, `select id from public.admin_upsert_geo_resource($1::jsonb)`, [JSON.stringify(resource)]))[0];
+    assert.ok(created.id);
+    const state = () => all(db, 'select * from public.geo_resources where id=$1', [created.id]);
+    const publish = value => db.query('select public.admin_set_geo_resource_published($1::uuid,$2::boolean)', [created.id, value]);
+    const previous = await state();
+    assert.equal(previous.length, 1);
+    await assert.rejects(publish(true), e => e.code === '42703' && /has no field "status"/.test(e.message));
+    assert.deepEqual(await state(), previous, 'failed update must not mutate the resource');
+    await db.exec('reset role');
+    const metadata = () => all(db, `select p.oid::text as oid, p.proowner::text as owner,
+      p.proacl::text as acl, p.prosecdef as definer, p.proconfig::text as config
+      from pg_proc p where p.oid='public.touch_updated_at()'::regprocedure`);
+    const triggers = () => all(db, `select t.oid::text as oid, t.tgrelid::text as relation,
+      t.tgname as name, t.tgenabled as enabled, t.tgfoid::text as function_id
+      from pg_trigger t where not t.tgisinternal
+      and t.tgfoid='public.touch_updated_at()'::regprocedure order by t.oid`);
+    const requestState = () => all(db, 'select * from public.service_requests where id=$1', [requestId]);
+    const beforeMeta = await metadata(), beforeTriggers = await triggers(), beforeRequest = await requestState();
+    assert.equal(beforeMeta.length, 1);
+    assert.deepEqual(beforeTriggers.map(t => t.name).sort(), ['geo_resources_updated_at', 'service_requests_updated_at']);
+    const migration = await readFile(new URL('../ops/pending/bug-db-001-touch-updated-at.sql', import.meta.url), 'utf8');
+    await db.exec(migration);
+    assert.deepEqual(await metadata(), beforeMeta);
+    assert.deepEqual(await triggers(), beforeTriggers);
+    assert.deepEqual(await requestState(), beforeRequest);
+    await identity(db, administrator, 'aal2');
+    assert.deepEqual(await state(), previous, 'migration must not mutate existing rows');
+    await publish(true);
+    assert.equal((await state())[0].is_published, true);
+    await publish(false);
+    const updated = (await all(db, `select id,title_en,updated_at=now() as touched
+      from public.admin_upsert_geo_resource($1::jsonb)`,
+      [JSON.stringify({ ...resource, id: created.id, title_en: 'Updated after migration' })]))[0];
+    assert.deepEqual(updated, { id: created.id, title_en: 'Updated after migration', touched: true });
+    const completed = (await all(db, `update public.service_requests set status='completed' where id=$1
+      returning completed_at=now() as completed_now, updated_at=now() as touched`, [requestId]))[0];
+    assert.deepEqual(completed, { completed_now: true, touched: true });
+    const reopened = (await all(db, `update public.service_requests set status='reviewing' where id=$1
+      returning completed_at is null as cleared`, [requestId]))[0];
+    assert.equal(reopened.cleared, true);
+    await identity(db, clientB);
+    assert.deepEqual(await state(), []);
+    await assert.rejects(publish(true), hasCode('42501'));
+  } finally {
+    await db.close();
+  }
+});
+
 // Intentional single ordered journey: the same synthetic request moves through
 // the quote, acceptance, message, upload metadata, delivery and notification flows.
 test('SEC-012: distinct clients and MFA-gated admin complete a protected service journey', { timeout: 45000 }, async () => {

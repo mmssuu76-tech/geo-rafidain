@@ -120,7 +120,7 @@
     }
   ],
   "pending": [],
-  "note": "Evidence only; all 12 migration-history entries reconciled at review: 11 exact public archives and one redacted public record with a separate full-production digest. Not a complete production schema baseline; do not replay. SEC-02B browser/session smoke test remains outstanding.",
+  "note": "Evidence only; all 12 migration-history entries reconciled at review: 11 exact public archives and one redacted public record with a separate full-production digest. Not a complete production schema baseline; do not replay. SEC-02B browser/session smoke test verified on 2026-12-06; engineering closure approved. See ops/sec-02b-production-verification.md.",
   "reviewed_history_count": 12,
   "archive_normalization": "Join recorded statements with LF; normalize CRLF to LF; remove trailing LF characters and append exactly one LF. Preserve all other content."
 }

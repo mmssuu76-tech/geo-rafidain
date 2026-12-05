@@ -83,15 +83,20 @@
       "statement_count": 1,
       "snapshot_path": "ops/applied-migrations/20261130224256_require_session_for_request_downloads.sql",
       "sha256": "56a15185ce91097b0a77bd795592befbb7b78b34af7f4bffbe62318ab0b02e69"
-    }
-  ],
-  "pending": [
+    },
     {
+      "version": "20261205160812",
       "name": "bug_db_001_touch_updated_at",
-      "review_path": "ops/pending/bug-db-001-touch-updated-at.sql",
-      "applied_to_production": false,
-      "sha256": "3ee6d82407e13496646705130112ed7f79c1b17fd971df537f91f4acbac0d1b4"
+      "applied_to_production": true,
+      "current_status": "applied_verified",
+      "statement_count": 1,
+      "snapshot_path": "ops/applied-migrations/20261205160812_bug_db_001_touch_updated_at.sql",
+      "sha256": "40d37c8823e907040680a615183ab55b9b3e6f68e2eab36d656746d7134c24cf",
+      "reviewed_candidate_path": "tests/fixtures/bug-db-001-touch-updated-at.sql",
+      "reviewed_candidate_sha256": "3ee6d82407e13496646705130112ed7f79c1b17fd971df537f91f4acbac0d1b4",
+      "verified_on": "2026-12-05"
     }
   ],
-  "note": "Evidence only; not a complete production schema baseline; do not replay."
+  "pending": [],
+  "note": "Evidence only; not a complete production schema baseline; do not replay. Production migration 20261128150242 (restrict_authenticated_table_maintenance_privileges) is not yet archived in this manifest."
 }

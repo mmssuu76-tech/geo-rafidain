@@ -38,6 +38,8 @@ create table if not exists public.user_notifications (
 
 create index if not exists request_messages_request_created_idx
   on public.request_messages (request_id, created_at);
+create index if not exists request_messages_sender_created_idx
+  on public.request_messages (sender_id, created_at);
 create index if not exists request_deliverables_request_created_idx
   on public.request_deliverables (request_id, created_at desc);
 create index if not exists user_notifications_user_unread_idx
@@ -111,6 +113,7 @@ declare
   request_owner uuid;
   actor_role text;
   created_message public.request_messages;
+  quota_time timestamptz;
 begin
   if current_user_id is null then
     raise exception 'AUTH_REQUIRED' using errcode = '42501';
@@ -141,17 +144,27 @@ begin
     raise exception 'REQUEST_ACCESS_DENIED' using errcode = '42501';
   end if;
 
+  -- SEC-02B: serialize the quota check and insert per authenticated sender.
+  -- A fresh statement snapshot is required after waiting for a prior commit.
+  if pg_catalog.current_setting('transaction_isolation') not in ('read committed', 'read uncommitted') then
+    raise exception 'MESSAGE_REQUIRES_READ_COMMITTED' using errcode = '25000';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('geo-rafidain:message-rate:' || current_user_id::text, 0)
+  );
+  quota_time := pg_catalog.clock_timestamp();
+
   if (
     select count(*)
     from public.request_messages message
     where message.sender_id = current_user_id
-      and message.created_at > now() - interval '10 minutes'
+      and message.created_at > quota_time - interval '10 minutes'
   ) >= 20 then
     raise exception 'MESSAGE_RATE_LIMIT' using errcode = 'P0001';
   end if;
 
-  insert into public.request_messages (request_id, sender_id, sender_role, body)
-  values (p_request_id, current_user_id, actor_role, clean_body)
+  insert into public.request_messages (request_id, sender_id, sender_role, body, created_at)
+  values (p_request_id, current_user_id, actor_role, clean_body, quota_time)
   returning * into created_message;
 
   if actor_role = 'admin' then

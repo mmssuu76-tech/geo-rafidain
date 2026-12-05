@@ -300,7 +300,7 @@ test('BUG-DB-001: pending migration repairs an existing database without changin
     const beforeMeta = await metadata(), beforeTriggers = await triggers(), beforeRequest = await requestState();
     assert.equal(beforeMeta.length, 1);
     assert.deepEqual(beforeTriggers.map(t => t.name).sort(), ['geo_resources_updated_at', 'service_requests_updated_at']);
-    const migration = await readFile(new URL('../ops/pending/bug-db-001-touch-updated-at.sql', import.meta.url), 'utf8');
+    const migration = await readFile(new URL('./fixtures/bug-db-001-touch-updated-at.sql', import.meta.url), 'utf8');
     await db.exec(migration);
     assert.deepEqual(await metadata(), beforeMeta);
     assert.deepEqual(await triggers(), beforeTriggers);

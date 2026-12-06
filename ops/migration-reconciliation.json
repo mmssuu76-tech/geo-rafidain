@@ -125,7 +125,7 @@
       "current_status": "applied_verified",
       "statement_count": 1,
       "snapshot_path": "ops/applied-migrations/20261205225814_sec_03a_research_workspace_column_privileges.sql",
-      "sha256": "463801fe59522a427f07b451c65ef6a6c52f233275667ef8e0602086b1812efc",
+      "sha256": "ae270e353815b60de9527a627a6a5726666088d1ca0e6b7a00249c1c2019f226",
       "verified_on": "2026-12-06",
       "production_sha256": "1ba2b379af82b539a577740db936f1032aaca6cc0c370b301478292f36c0a49e",
       "archive_mode": "redacted_public_evidence",

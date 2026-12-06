@@ -1,0 +1,9 @@
+-- PUBLIC REDACTED EVIDENCE ONLY. NOT A MIGRATION. DO NOT REPLAY.
+-- Production migration: 20261205225814_sec_03a_research_workspace_column_privileges.
+-- Verified on 2026-12-06; one recorded transactional statement.
+-- Exact canonical production statement SHA-256:
+-- 1ba2b379af82b539a577740db936f1032aaca6cc0c370b301478292f36c0a49e
+-- Restricted production SQL is retained separately; its normalized SHA-256
+-- is recorded in ops/migration-reconciliation.json.
+-- The reviewed core and regression tests are tracked in tests/fixtures and tests.
+-- This archive intentionally contains no executable SQL or private evidence.

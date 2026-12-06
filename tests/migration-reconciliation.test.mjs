@@ -13,8 +13,11 @@ test('archived applied migrations are distinct from pending SQL and unchanged', 
   assert.equal(manifest.applied.length, manifest.reviewed_history_count);
   assert.ok(manifest.applied.some(x => x.version === '20261128150242'));
   const redacted = manifest.applied.filter(x => x.archive_mode === 'redacted_public_evidence');
-  assert.equal(redacted.length, 1);
-  assert.equal(redacted[0].version, '20261205212442');
+  const expectedRedacted = new Map([
+    ['20261205212442', '8eed77abe75e698a82a06c49a1c7cd8c89b127992550c90050330aad6c0caa40'],
+    ['20261205225814', '1ba2b379af82b539a577740db936f1032aaca6cc0c370b301478292f36c0a49e']
+  ]);
+  assert.deepEqual(redacted.map(x => x.version).sort(), [...expectedRedacted.keys()].sort());
   const names = new Set();
   for (const item of manifest.applied) {
     assert.equal(item.applied_to_production, true);
@@ -27,7 +30,8 @@ test('archived applied migrations are distinct from pending SQL and unchanged', 
     const normalized = text.replace(/\r\n/g, '\n');
     assert.equal(createHash('sha256').update(normalized, 'utf8').digest('hex'), item.sha256);
     if (item.archive_mode === 'redacted_public_evidence') {
-      assert.equal(item.production_sha256, '8eed77abe75e698a82a06c49a1c7cd8c89b127992550c90050330aad6c0caa40');
+      assert.ok(expectedRedacted.has(item.version));
+      assert.equal(item.production_sha256, expectedRedacted.get(item.version));
       assert.notEqual(item.sha256, item.production_sha256);
       assert.match(normalized, /PUBLIC REDACTED EVIDENCE ONLY/);
       assert.ok(normalized.split('\n').every(line => !line || line.startsWith('--')));

@@ -72,7 +72,17 @@ create policy research_projects_delete_own
   using ((select auth.uid()) = user_id);
 
 revoke all on public.research_projects from anon;
-grant select, insert, update, delete on public.research_projects to authenticated;
+grant select, delete on public.research_projects to authenticated;
+
+-- SEC-03: restrict direct writes to the workspace input contract.
+revoke insert, update on table public.research_projects from authenticated;
+revoke insert (id, user_id, title, summary, study_area, stage, workspace_data, version, created_at, updated_at),
+       update (id, user_id, title, summary, study_area, stage, workspace_data, version, created_at, updated_at)
+  on table public.research_projects from authenticated;
+grant insert (user_id, title, summary, study_area, stage, workspace_data)
+  on table public.research_projects to authenticated;
+grant update (title, summary, study_area, stage, workspace_data)
+  on table public.research_projects to authenticated;
 
 comment on table public.research_projects is
   'Private per-user research workspace snapshots protected by row-level security.';

@@ -1,7 +1,6 @@
 # SEC-03 A — production deployment and functional verification
 
-Review date: 2026-12-06 (Baghdad). Status: PRODUCTION AND FUNCTIONAL VERIFIED;
-repository CI, merge, and final engineering closure pending.
+Review date: 2026-12-06 (Baghdad). Status: CLOSED AND VERIFIED (SEC-03A engineering scope).
 Scope: research workspace write-column privileges only.
 
 ## Deployment and regression evidence
@@ -53,7 +52,8 @@ Scope: research workspace write-column privileges only.
   is a test/review source, not the guarded production deployment source.
 - Any rollback requires fresh review and explicit authorization; restoring
   previous broad write grants would reintroduce the original security issue.
-- Remaining before final closure: verify GitHub merge-candidate CI including
-  real PostgreSQL tests and merge the reviewed branch. No direct push to main.
+- PR #27 merged at 2026-12-06 12:35:04 UTC. Reviewed head: `74f1a0255c57c96cd5f42d3faffe7c98d2d59e17`; tested merge candidate: `2d4c446e9ffd9022452f8719ea9ec78314ccac26`; squash merge: `8f6b6ef68a2f93c5d4be21a2069f245c9bb6910a`.
+- Push CI run 47649863229 and PR CI run 47649867905 each passed 50 SQL/JS tests and 10 Python tests; no failures or skips. Real PostgreSQL 17.12 concurrency tests passed. The initial archive-test failure was corrected and re-tested. The merged Git tree `8d0ac09bded81d2a9378456cdb246be75cf94dd1` exactly matches the tested merge candidate. No automatic post-merge main CI run was observed; the workflow's push trigger excludes main.
+- Independent read-only production check at 2026-12-06 12:36:22 UTC confirmed 13 migration entries, matching SEC-03A migration digest, six insert and five update columns, smoke versions 1/2/3 and unchanged original project/history. Owner approved engineering closure on 2026-12-06. No replay or new production write is required.
 - Other SEC-03 findings, disaster recovery/full restore, security-advisor
   warnings and general platform launch readiness remain independent work.

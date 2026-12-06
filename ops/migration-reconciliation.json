@@ -117,10 +117,24 @@
       "verified_on": "2026-12-06",
       "production_sha256": "8eed77abe75e698a82a06c49a1c7cd8c89b127992550c90050330aad6c0caa40",
       "archive_mode": "redacted_public_evidence"
+    },
+    {
+      "version": "20261205225814",
+      "name": "sec_03a_research_workspace_column_privileges",
+      "applied_to_production": true,
+      "current_status": "applied_verified",
+      "statement_count": 1,
+      "snapshot_path": "ops/applied-migrations/20261205225814_sec_03a_research_workspace_column_privileges.sql",
+      "sha256": "463801fe59522a427f07b451c65ef6a6c52f233275667ef8e0602086b1812efc",
+      "verified_on": "2026-12-06",
+      "production_sha256": "1ba2b379af82b539a577740db936f1032aaca6cc0c370b301478292f36c0a49e",
+      "archive_mode": "redacted_public_evidence",
+      "reviewed_candidate_path": "tests/fixtures/sec03-research-privileges.sql",
+      "reviewed_candidate_sha256": "7e8f62ba8cf4b5793cc9089c53a53a916a8918af648ff10bd62b5881f14ab54f"
     }
   ],
   "pending": [],
-  "note": "Evidence only; all 12 migration-history entries reconciled at review: 11 exact public archives and one redacted public record with a separate full-production digest. Not a complete production schema baseline; do not replay. SEC-02B browser/session smoke test verified on 2026-12-06; engineering closure approved. See ops/sec-02b-production-verification.md.",
-  "reviewed_history_count": 12,
+  "note": "Evidence only; all 13 migration-history entries reconciled at review: 11 exact public archives and two redacted public records with separate full-production digests. Not a complete production schema baseline; do not replay. SEC-02B browser/session smoke test verified on 2026-12-06; engineering closure approved. See ops/sec-02b-production-verification.md. SEC-03 A production and browser verification passed; repository CI and merge pending. See ops/sec-03a-production-verification.md.",
+  "reviewed_history_count": 13,
   "archive_normalization": "Join recorded statements with LF; normalize CRLF to LF; remove trailing LF characters and append exactly one LF. Preserve all other content."
 }
